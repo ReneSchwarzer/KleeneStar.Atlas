@@ -112,6 +112,7 @@ problem.status={0} beantwortet {2} mit Status {1}.
 problem.answer={0} antwortet mit etwas, das kein JSON ist: {1}
 problem.notfound={0} kennt {1} nicht, oder das Konto darf es nicht lesen.
 problem.abstract=Der Arbeitsbereich {0} ist abstrakt und enthält keine Objekte.
+problem.archived=Der Arbeitsbereich {0} ist archiviert und damit schreibgeschützt.
 problem.key=Der Schlüssel {0} eignet sich nicht für einen Arbeitsbereich. Den Arbeitsbereich zuerst anlegen und als Ziel auswählen.
 problem.taken=Der Schlüssel {0} gehört dem Arbeitsbereich {1}. Diesen oder einen anderen als Ziel auswählen.
 problem.grant=Der Arbeitsbereich ließ sich nicht schließen: Die Gruppe der Administratoren fehlt. Den Arbeitsbereich zuerst anlegen und als Ziel auswählen.

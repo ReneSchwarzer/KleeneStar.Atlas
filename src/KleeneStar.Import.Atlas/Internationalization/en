@@ -112,6 +112,7 @@ problem.status={0} answers {2} with status {1}.
 problem.answer={0} answers something that is no JSON: {1}
 problem.notfound={0} does not know {1}, or the account may not read it.
 problem.abstract=The workspace {0} is abstract and holds no objects.
+problem.archived=The workspace {0} is archived and therefore read-only.
 problem.key=The key {0} cannot be used for a workspace. Create the workspace first and choose it as the target.
 problem.taken=The key {0} belongs to the workspace {1}. Choose that workspace as the target, or another one.
 problem.grant=The workspace could not be closed: the administrators group is missing. Create the workspace first and choose it as the target.

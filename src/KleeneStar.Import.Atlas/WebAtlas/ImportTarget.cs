@@ -72,6 +72,11 @@ namespace KleeneStar.Import.Atlas.WebAtlas
                 throw new AtlasException("abstract", Workspace.Name);
             }
 
+            if (Workspace.State == WorkspaceState.Archived)
+            {
+                throw new AtlasException("archived", Workspace.Name);
+            }
+
             job.WorkspaceId = Workspace.Id;
             _next = Number(CoreHub.ObjectManager.NextObjectKey(Workspace.Id));
 

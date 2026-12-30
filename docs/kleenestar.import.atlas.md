@@ -54,7 +54,7 @@ Atlassian documents neither format as an interface. The reading of the Confluenc
 
 ## Target
 
-A **new workspace** takes over key and name. It is given to the administrators alone before it is created. A key that is taken is refused; choose that workspace as the target instead. In an **existing workspace** its own permissions apply. An issue keeps its key when the prefix is the one of the workspace; otherwise it gets the next key and the original one is kept as an alias. The numbers of the Jira project are reserved from the start of the import, so whatever is created meanwhile gets a number behind them.
+A **new workspace** takes over key and name. It is given to the administrators alone before it is created. A key that is taken is refused; choose that workspace as the target instead. In an **existing workspace** its own permissions apply; an archived one is refused. An issue keeps its key when the prefix is the one of the workspace; otherwise it gets the next key and the original one is kept as an alias. The numbers of the Jira project are reserved from the start of the import, so whatever is created meanwhile gets a number behind them.
 
 ## What comes over
 
