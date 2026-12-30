@@ -126,7 +126,7 @@ namespace KleeneStar.Import.Atlas.WebAtlas
             var objectId = _target.IdOf("issue", id);
             var fields = issue.At("fields");
             var @class = Class(fields.At("issuetype"), fields.At("status"));
-            var resolver = new Resolver(this, fields);
+            var resolver = new Resolver(this, fields, key);
             var converter = new MarkupConverter(resolver);
             var security = fields.At("security");
             var item = new ImportObject
@@ -524,7 +524,7 @@ namespace KleeneStar.Import.Atlas.WebAtlas
         /// <summary>
         /// Finds what the texts of an issue refer to.
         /// </summary>
-        private sealed class Resolver(JiraImport import, JsonElement fields) : IMarkupResolver
+        private sealed class Resolver(JiraImport import, JsonElement fields, string issue) : IMarkupResolver
         {
             public string Link(string address)
             {
@@ -567,6 +567,11 @@ namespace KleeneStar.Import.Atlas.WebAtlas
                 return null;
             }
 
+            public string Key(string title, string space)
+            {
+                return null;
+            }
+
             public string Issue(string key)
             {
                 // the issues of this project are here at the end of the run, whatever their turn
@@ -583,6 +588,11 @@ namespace KleeneStar.Import.Atlas.WebAtlas
             public void Unknown(string macro)
             {
                 import._job.Note("macro", macro);
+            }
+
+            public void Changed(MarkupChange change, string subject)
+            {
+                import._job.Note(change.ToString().ToLowerInvariant(), issue, subject);
             }
 
             /// <summary>

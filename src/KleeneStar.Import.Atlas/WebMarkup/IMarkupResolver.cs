@@ -40,6 +40,14 @@ namespace KleeneStar.Import.Atlas.WebMarkup
         string Page(string title, string space);
 
         /// <summary>
+        /// Returns the key a page or blog post has here.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="space">The space, or <see langword="null"/> for the text's own.</param>
+        /// <returns>The key, or <see langword="null"/> when the page is not imported.</returns>
+        string Key(string title, string space);
+
+        /// <summary>
         /// Returns the address of an issue.
         /// </summary>
         /// <param name="key">The key.</param>
@@ -59,5 +67,12 @@ namespace KleeneStar.Import.Atlas.WebMarkup
         /// </summary>
         /// <param name="macro">The name of the macro.</param>
         void Unknown(string macro);
+
+        /// <summary>
+        /// Takes note of something the text shows differently than its source.
+        /// </summary>
+        /// <param name="change">What changed.</param>
+        /// <param name="subject">The page it is about, or <see langword="null"/>.</param>
+        void Changed(MarkupChange change, string subject);
     }
 }

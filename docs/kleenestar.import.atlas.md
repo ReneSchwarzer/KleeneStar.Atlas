@@ -77,7 +77,10 @@ A **new workspace** takes over key and name. It is given to the administrators a
 |Read restriction, inherited ones included |Security level *Restricted (Confluence)* without groups
 |Comments                     |Comments with one level of replies
 |Labels, attachments          |Tags, attachments
-|Macros                       |Converted where the editor has a counterpart; otherwise the text is kept and the macro named in the report
+|Page layouts, `section` and `column` |Columns beside each other, their widths as shares of twelve. Columns inside other columns, and more than six in a row, stand below each other; the report names the page
+|`include`, `excerpt-include`  |The add-on `ks-include` with the key of the page. An excerpt includes the whole page, which the report names. A page that is not imported, one of another space included, becomes a link
+|`children`, `pagetree`        |The add-on `ks-children` with its depth, at most six levels; a page tree shows the levels it opened with. A tree below another page lists the pages below its own page instead, which the report names
+|Other macros                 |Converted where the editor has a counterpart; otherwise the text is kept and the macro named in the report
 
 A person without an account stays readable: comments name their author, and an object lists its people in the field *Original people*.
 

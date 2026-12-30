@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -15,13 +16,29 @@ namespace KleeneStar.Import.Atlas.WebMarkup
     /// </summary>
     /// <remarks>
     /// Macros with a counterpart become its add-on (notices, code, status labels, contents, child
-    /// pages). A macro without one keeps its text; one without a text leaves its name behind, so
+    /// pages, included pages), sections with columns become the rows and regions of the document. A
+    /// macro without a counterpart keeps its text; one without a text leaves its name behind, so
     /// the reader sees that something stood there.
     /// </remarks>
     internal sealed partial class MarkupConverter
     {
         /// <summary>Deeper structures are written as text: the stored document has a depth limit.</summary>
         private const int MaxDepth = 32;
+
+        /// <summary>The most regions of a row.</summary>
+        private const int MaxColumns = 6;
+
+        /// <summary>The deepest level the list of child pages shows.</summary>
+        private const int MaxLevels = 6;
+
+        /// <summary>The width a page is taken to have where columns mix pixels and shares.</summary>
+        private const double PageWidth = 960;
+
+        /// <summary>The shares of the columns of a page layout, in percent.</summary>
+        private static readonly Dictionary<string, double[]> _layouts = new()
+        {
+            ["two_left_sidebar"] = [30, 70], ["two_right_sidebar"] = [70, 30], ["three_with_sidebars"] = [20, 60, 20]
+        };
 
         private static readonly JsonSerializerOptions _options = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = 256 };
 
@@ -99,7 +116,7 @@ namespace KleeneStar.Import.Atlas.WebMarkup
         /// <returns>The document, or an empty text when there is nothing in it.</returns>
         public string Convert(IReadOnlyList<MarkupNode> nodes, string lead, out bool plain)
         {
-            var blocks = Blocks(nodes, 0);
+            var blocks = Blocks(nodes, 0, true);
 
             plain = false;
 
@@ -152,7 +169,11 @@ namespace KleeneStar.Import.Atlas.WebMarkup
         /// <summary>
         /// Returns the blocks of a list of nodes; text between blocks becomes a paragraph.
         /// </summary>
-        private List<JsonObject> Blocks(IEnumerable<MarkupNode> nodes, int depth)
+        /// <param name="nodes">The nodes.</param>
+        /// <param name="depth">The number of elements around them.</param>
+        /// <param name="top">Whether the blocks stand on the level of the document, the only one
+        /// with rows.</param>
+        private List<JsonObject> Blocks(IEnumerable<MarkupNode> nodes, int depth, bool top = false)
         {
             var blocks = new List<JsonObject>();
             var line = new List<JsonObject>();
@@ -190,7 +211,7 @@ namespace KleeneStar.Import.Atlas.WebMarkup
                     continue;
                 }
 
-                blocks.AddRange(Block(node, depth + 1));
+                blocks.AddRange(Block(node, depth + 1, top));
             }
 
             Flush();
@@ -201,7 +222,7 @@ namespace KleeneStar.Import.Atlas.WebMarkup
         /// <summary>
         /// Returns the blocks of a block element.
         /// </summary>
-        private IEnumerable<JsonObject> Block(MarkupNode node, int depth)
+        private IEnumerable<JsonObject> Block(MarkupNode node, int depth, bool top)
         {
             var name = node.Name;
 
@@ -210,16 +231,24 @@ namespace KleeneStar.Import.Atlas.WebMarkup
                 return Trim([.. node.Children.SelectMany(x => Inline(x, [], false))]) is { Count: > 0 } heading ? [Node(name, heading)] : [];
             }
 
+            if (name == "ac:layout-section")
+            {
+                var cells = node.Children.Where(x => x.Name == "ac:layout-cell").ToList();
+                var shares = _layouts.GetValueOrDefault(node["ac:type"] ?? string.Empty);
+
+                return Columns(cells, shares?.Length == cells.Count ? shares : [.. cells.Select(_ => 1d)], depth, top);
+            }
+
             if (_transparent.Contains(name))
             {
-                return Blocks(node.Children, depth);
+                return Blocks(node.Children, depth, top);
             }
 
             switch (name)
             {
                 case "p":
                     // a paragraph holding a block (a macro, a picture's frame) is taken apart
-                    return Blocks(node.Children, depth);
+                    return Blocks(node.Children, depth, top);
                 case "hr":
                     return [Node("hr", [])];
                 case "pre":
@@ -238,8 +267,96 @@ namespace KleeneStar.Import.Atlas.WebMarkup
                 case "ac:task-list":
                     return Tasks(node, depth);
                 default:
-                    return Macro(node, depth);
+                    return Macro(node, depth, top);
             }
+        }
+
+        /// <summary>
+        /// Returns columns as a row of regions. Where the document has no rows - within another
+        /// column, a list, a table - and past the most regions of a row, the columns are put below
+        /// each other and the report says so.
+        /// </summary>
+        /// <param name="columns">The columns.</param>
+        /// <param name="shares">The shares of the width, one per column, in any unit.</param>
+        /// <param name="depth">The number of elements around them.</param>
+        /// <param name="top">Whether the columns stand on the level of the document.</param>
+        private IEnumerable<JsonObject> Columns(IReadOnlyList<MarkupNode> columns, IReadOnlyList<double> shares, int depth, bool top)
+        {
+            if (columns.Count == 1)
+            {
+                return Blocks(columns[0].Children, depth, top);
+            }
+
+            var contents = columns.Select(x => Blocks(x.Children, depth)).ToList();
+
+            if (contents.All(x => x.Count == 0))
+            {
+                return [];
+            }
+
+            if (!top || columns.Count > MaxColumns)
+            {
+                _resolver.Changed(MarkupChange.Layout, null);
+
+                return contents.SelectMany(x => x);
+            }
+
+            return [Node("row", contents.Select((content, index) =>
+            {
+                var region = Node("region", content.Count > 0 ? content : [Node("p", [])]);
+
+                region["attrs"]["weight"] = Math.Clamp((int)Math.Round(12 * shares[index] / shares.Sum(), MidpointRounding.AwayFromZero), 1, 12);
+
+                return region;
+            }))];
+        }
+
+        /// <summary>
+        /// Returns the blocks of a section: its columns as a row, and what stands beside them before
+        /// or after it.
+        /// </summary>
+        private IEnumerable<JsonObject> Section(IReadOnlyList<MarkupNode> nodes, int depth, bool top)
+        {
+            var columns = nodes.Where(IsColumn).ToList();
+            var first = nodes.TakeWhile(x => !IsColumn(x)).ToList();
+            var rest = nodes.Skip(first.Count).Where(x => !IsColumn(x));
+
+            return
+            [
+                .. Blocks(first, depth, top),
+                .. Columns([.. columns.Select(x => x.Child("ac:rich-text-body") ?? x)], Shares([.. columns.Select(x => Parameter(x, "width"))]), depth, top),
+                .. Blocks(rest, depth, top)
+            ];
+        }
+
+        private static bool IsColumn(MarkupNode node)
+        {
+            return node.Name is "ac:structured-macro" or "ac:macro" && string.Equals(node["ac:name"], "column", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Reads the widths of columns, percentages or pixels, as shares. Columns without a width
+        /// divide what the others leave.
+        /// </summary>
+        /// <param name="widths">The widths as written, <see langword="null"/> where there is none.</param>
+        /// <returns>The shares, one per column, each above zero.</returns>
+        private static List<double> Shares(IReadOnlyList<string> widths)
+        {
+            var shares = widths.Select(width =>
+            {
+                var match = Width().Match(width ?? string.Empty);
+
+                return match.Success && double.TryParse(match.Groups[1].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var size) && size > 0
+                    ? match.Groups[2].Value == "%" ? size : size / PageWidth * 100
+                    : (double?)null;
+            }).ToList();
+            var known = shares.Where(x => x.HasValue).Sum(x => x.Value);
+            var open = shares.Count(x => !x.HasValue);
+
+            // widths that leave nothing count in relation to an even column
+            var remaining = open == 0 ? 0 : known < 100 ? (100 - known) / open : 100d / shares.Count;
+
+            return [.. shares.Select(x => x ?? remaining)];
         }
 
         /// <summary>
@@ -327,7 +444,7 @@ namespace KleeneStar.Import.Atlas.WebMarkup
         /// <summary>
         /// Returns the blocks of a macro.
         /// </summary>
-        private IEnumerable<JsonObject> Macro(MarkupNode node, int depth)
+        private IEnumerable<JsonObject> Macro(MarkupNode node, int depth, bool top)
         {
             var name = node["ac:name"]?.ToLowerInvariant() ?? string.Empty;
             var title = Parameter(node, "title");
@@ -349,7 +466,9 @@ namespace KleeneStar.Import.Atlas.WebMarkup
                     return [Addon("toc", [])];
                 case "children":
                 case "pagetree":
-                    return [Addon("ks-children", [])];
+                    return [ChildPages(node, name)];
+                case "section" when body?.Children.Any(IsColumn) == true:
+                    return Section(body.Children, depth, top);
                 case "gallery":
                     return [Addon("ks-attachments", [])];
                 case "attachments":
@@ -364,12 +483,27 @@ namespace KleeneStar.Import.Atlas.WebMarkup
                 case "include":
                 case "excerpt-include":
                     {
-                        var page = node.Children.Where(x => x.Name == "ac:parameter").SelectMany(x => Find(x, "ri:page")).FirstOrDefault();
+                        var page = node.Children.Where(x => x.Name == "ac:parameter").SelectMany(x => Find(x, "ri:page").Concat(Find(x, "ri:blog-post"))).FirstOrDefault();
                         var target = page?["ri:content-title"] ?? Parameter(node, string.Empty);
 
-                        _resolver.Unknown(name);
+                        if (target is null)
+                        {
+                            return [];
+                        }
 
-                        return target is null ? [] : Paragraph([Run(target, Linked([], _resolver.Page(target, page?["ri:space-key"])))]);
+                        if (_resolver.Key(target, page?["ri:space-key"]) is not { } key)
+                        {
+                            _resolver.Changed(MarkupChange.Include, target);
+
+                            return Paragraph([Run(target, Linked([], _resolver.Page(target, page?["ri:space-key"])))]);
+                        }
+
+                        if (name == "excerpt-include")
+                        {
+                            _resolver.Changed(MarkupChange.Excerpt, target);
+                        }
+
+                        return [Addon("ks-include", new JsonObject { ["key"] = key })];
                     }
                 case "drawio":
                 case "inc-drawio":
@@ -395,7 +529,7 @@ namespace KleeneStar.Import.Atlas.WebMarkup
                     _resolver.Unknown(name);
                 }
 
-                return Titled(title, Blocks(body.Children, depth));
+                return Titled(title, Blocks(body.Children, depth, top));
             }
 
             var text = node.Child("ac:plain-text-body")?.InnerText();
@@ -403,6 +537,35 @@ namespace KleeneStar.Import.Atlas.WebMarkup
             _resolver.Unknown(name);
 
             return string.IsNullOrWhiteSpace(text) ? Paragraph([Run($"[{name}]", new() { ["italic"] = null })]) : Code(text, null);
+        }
+
+        /// <summary>
+        /// Returns the list of child pages. A page tree the reader could unfold shows the levels it
+        /// opened with.
+        /// </summary>
+        private JsonObject ChildPages(MarkupNode node, string macro)
+        {
+            var all = string.Equals(Parameter(node, "all"), "true", StringComparison.OrdinalIgnoreCase);
+            var depth = int.TryParse(Parameter(node, macro == "children" ? "depth" : "startDepth"), out var levels) && levels > 0 ? levels : 1;
+            var data = new JsonObject { ["depth"] = Math.Min(all && macro == "children" ? MaxLevels : depth, MaxLevels).ToString(CultureInfo.InvariantCulture) };
+
+            if (macro == "children" && int.TryParse(Parameter(node, "first"), out var first) && first > 0)
+            {
+                data["max"] = first.ToString(CultureInfo.InvariantCulture);
+            }
+
+            // the pages below another page: a tree starts at the start page unless it says otherwise
+            var name = macro == "children" ? "page" : "root";
+            var root = node.Children.Where(x => x.Name == "ac:parameter" && x["ac:name"] == name).SelectMany(x => Find(x, "ri:page")).FirstOrDefault()?["ri:content-title"]
+                ?? Parameter(node, name)
+                ?? (macro == "children" ? "@self" : "@home");
+
+            if (root != "@self")
+            {
+                _resolver.Changed(MarkupChange.Tree, root);
+            }
+
+            return Addon("ks-children", data);
         }
 
         /// <summary>
@@ -832,6 +995,9 @@ namespace KleeneStar.Import.Atlas.WebMarkup
                 ["doc"] = new JsonObject { ["type"] = "doc", ["children"] = new JsonArray([.. blocks]) }
             }.ToJsonString(_options);
         }
+
+        [GeneratedRegex(@"^\s*(\d+(?:\.\d+)?)\s*(%|px)?\s*$", RegexOptions.IgnoreCase)]
+        private static partial Regex Width();
 
         [GeneratedRegex(@"[ \t\r\n]+")]
         private static partial Regex Spaces();

@@ -1,4 +1,5 @@
 using KleeneStar.Import.Atlas.WebAtlas;
+using KleeneStar.Import.Atlas.WebMarkup;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
@@ -36,6 +37,7 @@ namespace KleeneStar.Import.Atlas.Test.WebAtlas
                 .Concat(Regex.Matches(code, @"\.Note\(""(\w+)""").Select(x => "note." + x.Groups[1].Value))
                 .Concat(Regex.Matches(code, @"\.Advance\([^"";]*?""(\w+)""").Select(x => "phase." + x.Groups[1].Value))
                 .Concat(Regex.Matches(code, @"kleenestar\.import\.atlas:([\w.]*\w)""").Select(x => x.Groups[1].Value))
+                .Concat(Enum.GetNames<MarkupChange>().Select(x => "note." + x.ToLowerInvariant()))
                 .Concat(Enum.GetNames<AtlasCount>().Select(x => "count." + x.ToLowerInvariant()))
                 .Distinct()
                 .ToList();

@@ -88,6 +88,40 @@ namespace KleeneStar.Import.Atlas.Test.WebAtlas
             Assert.Equal([7, 8], db.Attachments.Single().Content);
         }
 
+        /// <summary>
+        /// The macros of a page lead to the pages of this import by their key, whichever comes first,
+        /// and the report names what looks different now: an excerpt, a page elsewhere, nested columns.
+        /// </summary>
+        [Fact]
+        public void MacrosBecomeAddOns()
+        {
+            static string Include(string macro, string page) => $"""<ac:structured-macro ac:name="{macro}"><ac:parameter ac:name=""><ac:link><ri:page {page}/></ac:link></ac:parameter></ac:structured-macro>""";
+
+            const string Columns = """<ac:structured-macro ac:name="section"><ac:rich-text-body><ac:structured-macro ac:name="column"><ac:parameter ac:name="width">25%</ac:parameter><ac:rich-text-body><p>left</p></ac:rich-text-body></ac:structured-macro><ac:structured-macro ac:name="column"><ac:rich-text-body><p>right</p>INNER</ac:rich-text-body></ac:structured-macro></ac:rich-text-body></ac:structured-macro>""";
+
+            var wiki = Space();
+
+            wiki.Page("8", "All in one", Include("include", "ri:content-title=\"Later\"") + Include("excerpt-include", "ri:content-title=\"Guide\"") + Include("include", "ri:content-title=\"Runbook\" ri:space-key=\"OPS\"")
+                + Columns.Replace("INNER", Columns.Replace("INNER", string.Empty))
+                + """<ac:structured-macro ac:name="children"><ac:parameter ac:name="depth">3</ac:parameter></ac:structured-macro>""", ["1"]);
+            wiki.Page("9", "Later", "<p>later</p>", ["1"]);
+
+            var pages = Import(out var job);
+            var blocks = System.Text.Json.Nodes.JsonNode.Parse(pages["All in one"].Description)["doc"]["children"].AsArray();
+
+            Assert.Equal(["ks-include", "ks-include", null, null, "ks-children"], blocks.Select(x => x["attrs"]["name"]?.ToString()));
+            Assert.Equal([pages["Later"].Key, pages["Guide"].Key], blocks.Take(2).Select(x => x["attrs"]["data"]["key"].ToString()));
+            Assert.Contains("https://atlas.example/wiki/display/OPS/Runbook", blocks[2].ToJsonString());
+            Assert.Equal([3, 9], blocks[3]["children"].AsArray().Select(x => x["attrs"]["weight"].GetValue<int>()));
+            Assert.Equal("3", blocks[4]["attrs"]["data"]["depth"].ToString());
+            Assert.Equal
+            (
+                ["note.excerpt:All in one,Guide", "note.include:All in one,Runbook", "note.layout:All in one,"],
+                job.Notes.Where(x => x.Arguments.FirstOrDefault() == "All in one").Select(x => $"{x.Key}:{string.Join(",", x.Arguments)}").Order()
+            );
+            Assert.DoesNotContain(job.Notes, x => x.Key == "note.macro");
+        }
+
         [Fact]
         public void RestrictedPagesAreClosedWithAllBelowThem()
         {

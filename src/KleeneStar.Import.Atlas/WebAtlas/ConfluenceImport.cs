@@ -468,6 +468,11 @@ namespace KleeneStar.Import.Atlas.WebAtlas
                     : import._source.Site.Address(new Uri(import._source.Site.BaseUri, $"display/{Uri.EscapeDataString(space ?? import._spaceKey)}/{Uri.EscapeDataString(title)}"));
             }
 
+            public string Key(string title, string space)
+            {
+                return IsHere(space) && import._titles.TryGetValue(title, out var target) ? target.Key : null;
+            }
+
             public string Issue(string key)
             {
                 return CoreHub.ObjectManager.GetObjectByKey(key) is { } issue ? AtlasAddresses.Object(issue.Kind, issue.Key) : null;
@@ -488,6 +493,17 @@ namespace KleeneStar.Import.Atlas.WebAtlas
             public void Unknown(string macro)
             {
                 import._job.Note("macro", macro);
+            }
+
+            public void Changed(MarkupChange change, string subject)
+            {
+                // the tree of the page itself, named by its title or as the start page
+                if (change == MarkupChange.Tree && (subject == page.Title || subject == "@home" && page.Id == import._homeId))
+                {
+                    return;
+                }
+
+                import._job.Note(change.ToString().ToLowerInvariant(), page.Title, subject);
             }
 
             private bool IsHere(string space)

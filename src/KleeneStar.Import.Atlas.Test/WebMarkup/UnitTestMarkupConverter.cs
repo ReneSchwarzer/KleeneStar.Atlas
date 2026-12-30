@@ -22,11 +22,17 @@ namespace KleeneStar.Import.Atlas.Test.WebMarkup
 
             public string Page(string title, string space) => $"/page/{title}";
 
+            public string Key(string title, string space) => title == "Elsewhere" || space == "OPS" ? null : "KEY-" + title;
+
             public string Issue(string key) => $"/issue/{key}";
 
             public string Person(string key, string name) => key ?? name;
 
             public void Unknown(string macro) => Macros.Add(macro);
+
+            public List<string> Changes { get; } = [];
+
+            public void Changed(MarkupChange change, string subject) => Changes.Add($"{change}:{subject}");
         }
 
         private static readonly Resolver _resolver = new();
@@ -135,6 +141,166 @@ namespace KleeneStar.Import.Atlas.Test.WebMarkup
 
             Assert.Equal(["inside", "[chart]"], blocks.Select(Text));
             Assert.Equal(["fancy", "chart"], _resolver.Macros);
+        }
+
+        /// <summary>
+        /// Writes blocks as a line: a region as <c>[weight:text]</c> within its row.
+        /// </summary>
+        private static string Layout(JsonArray blocks)
+        {
+            return string.Join("|", blocks.Select(x => x["type"].ToString() == "row"
+                ? string.Concat(x["children"].AsArray().Select(r => $"[{r["attrs"]["weight"]}:{Text(r)}]"))
+                : Text(x)));
+        }
+
+        private static string Section(params (string Width, string Text)[] columns)
+        {
+            var parts = columns.Select(x => $"""<ac:structured-macro ac:name="column">{(x.Width is null ? null : $"""<ac:parameter ac:name="width">{x.Width}</ac:parameter>""")}<ac:rich-text-body><p>{x.Text}</p></ac:rich-text-body></ac:structured-macro>""");
+
+            return $"""<ac:structured-macro ac:name="section"><ac:rich-text-body>{string.Concat(parts)}</ac:rich-text-body></ac:structured-macro>""";
+        }
+
+        /// <summary>
+        /// Two and three columns become regions beside each other, their widths as weights of 1 to 12.
+        /// </summary>
+        [Theory]
+        [InlineData(",", "[6:a][6:b]")]
+        [InlineData("30%,70%", "[4:a][8:b]")]
+        [InlineData("25%,", "[3:a][9:b]")]
+        [InlineData("200px,400px", "[4:a][8:b]")]
+        [InlineData("240px,", "[3:a][9:b]")]
+        [InlineData("1%,99%", "[1:a][12:b]")]
+        [InlineData("wide,50%", "[6:a][6:b]")]
+        [InlineData("120%,", "[8:a][4:b]")]
+        [InlineData(",,", "[4:a][4:b][4:c]")]
+        [InlineData("20%,60%,20%", "[2:a][7:b][2:c]")]
+        [InlineData("50%,,", "[6:a][3:b][3:c]")]
+        public void SectionsBecomeRows(string widths, string expected)
+        {
+            _resolver.Changes.Clear();
+
+            var columns = widths.Split(',').Select((x, i) => (x.Length > 0 ? x : null, ((char)('a' + i)).ToString())).ToArray();
+
+            Assert.Equal("before|" + expected + "|after", Layout(Convert($"<p>before</p>{Section(columns)}<p>after</p>")));
+            Assert.Empty(_resolver.Changes);
+        }
+
+        /// <summary>
+        /// The sections of a page layout become rows too; one with a single cell needs none.
+        /// </summary>
+        [Theory]
+        [InlineData("single", 1, "a")]
+        [InlineData("two_equal", 2, "[6:a][6:b]")]
+        [InlineData("two_left_sidebar", 2, "[4:a][8:b]")]
+        [InlineData("two_right_sidebar", 2, "[8:a][4:b]")]
+        [InlineData("three_equal", 3, "[4:a][4:b][4:c]")]
+        [InlineData("three_with_sidebars", 3, "[2:a][7:b][2:c]")]
+        [InlineData("three_with_sidebars", 2, "[6:a][6:b]")]
+        public void PageLayoutsBecomeRows(string type, int cells, string expected)
+        {
+            var content = string.Concat(Enumerable.Range(0, cells).Select(x => $"<ac:layout-cell><p>{(char)('a' + x)}</p></ac:layout-cell>"));
+
+            Assert.Equal(expected + "|end", Layout(Convert($"""<ac:layout><ac:layout-section ac:type="{type}">{content}</ac:layout-section><ac:layout-section ac:type="single"><ac:layout-cell><p>end</p></ac:layout-cell></ac:layout-section></ac:layout>""")));
+        }
+
+        /// <summary>
+        /// Columns the document has no place for stay below each other in their order, and the report
+        /// names them: within a column, within a table, and more than six.
+        /// </summary>
+        [Fact]
+        public void NestedColumnsAreStacked()
+        {
+            _resolver.Changes.Clear();
+
+            var inner = Section((null, "x"), (null, "y"));
+            var outer = Section(("50%", "a"), ("50%", "b")).Replace("<p>b</p>", "<p>b</p>" + inner);
+
+            Assert.Equal("[6:a][6:bxy]", Layout(Convert(outer)));
+            Assert.Equal(["Layout:"], _resolver.Changes);
+
+            Assert.Equal("1xy", Layout(Convert($"<table><tr><td>1{inner}</td></tr></table>")));
+            Assert.Equal("a|a|a|a|a|a|a", Layout(Convert(Section([.. Enumerable.Repeat(((string)null, "a"), 7)]))));
+            Assert.Equal(3, _resolver.Changes.Count);
+
+            // a section in the only cell of a layout, or in an unfolded text, still has the page
+            Assert.Equal("[6:x][6:y]", Layout(Convert($"""<ac:layout><ac:layout-section ac:type="single"><ac:layout-cell>{inner}</ac:layout-cell></ac:layout-section></ac:layout>""")));
+            Assert.Equal("[6:x][6:y]", Layout(Convert($"""<ac:structured-macro ac:name="expand"><ac:rich-text-body>{inner}</ac:rich-text-body></ac:structured-macro>""")));
+            Assert.Equal(3, _resolver.Changes.Count);
+        }
+
+        /// <summary>
+        /// What stands beside the columns of a section is kept, an empty column too; a section
+        /// without columns is its content.
+        /// </summary>
+        [Fact]
+        public void SectionsKeepTheirContent()
+        {
+            var section = Section((null, "a"), (null, "")).Replace("<ac:rich-text-body><ac:structured-macro ac:name=\"column\"", "<ac:rich-text-body><p>lead</p> <ac:structured-macro ac:name=\"column\"");
+
+            Assert.Equal("lead|[6:a][6:]", Layout(Convert(section)));
+            Assert.Equal("only", Layout(Convert("""<ac:structured-macro ac:name="section"><ac:rich-text-body><p>only</p></ac:rich-text-body></ac:structured-macro>""")));
+            Assert.Empty(Convert(Section((null, ""), (null, ""))));
+        }
+
+        /// <summary>
+        /// An included page becomes the add-on with its key. An excerpt includes the whole page and is
+        /// named in the report, a page that is not imported stays a link and is named too.
+        /// </summary>
+        [Theory]
+        [InlineData("include", "<ac:link><ri:page ri:content-title=\"Guide\"/></ac:link>", "KEY-Guide", "")]
+        [InlineData("include", "<ri:page ri:content-title=\"Guide\"/>", "KEY-Guide", "")]
+        [InlineData("include", "<ac:link><ri:blog-post ri:content-title=\"News\"/></ac:link>", "KEY-News", "")]
+        [InlineData("include", "Guide", "KEY-Guide", "")]
+        [InlineData("excerpt-include", "<ac:link><ri:page ri:content-title=\"Guide\"/></ac:link>", "KEY-Guide", "Excerpt:Guide")]
+        [InlineData("include", "<ac:link><ri:page ri:content-title=\"Guide\" ri:space-key=\"OPS\"/></ac:link>", null, "Include:Guide")]
+        [InlineData("excerpt-include", "<ac:link><ri:page ri:content-title=\"Elsewhere\"/></ac:link>", null, "Include:Elsewhere")]
+        public void IncludedPages(string macro, string target, string key, string change)
+        {
+            _resolver.Changes.Clear();
+            _resolver.Macros.Clear();
+
+            var block = Assert.Single(Convert($"""<ac:structured-macro ac:name="{macro}"><ac:parameter ac:name="">{target}</ac:parameter></ac:structured-macro>"""));
+
+            if (key is not null)
+            {
+                Assert.Equal("ks-include", block["attrs"]["name"].ToString());
+                Assert.Equal(key, block["attrs"]["data"]["key"].ToString());
+                Assert.False(block["attrs"]["inline"].GetValue<bool>());
+            }
+            else
+            {
+                Assert.StartsWith("/page/", block["children"][0]["marks"]["link"]["href"].ToString());
+            }
+
+            Assert.Equal(change, string.Join(",", _resolver.Changes));
+            Assert.Empty(_resolver.Macros);
+        }
+
+        /// <summary>
+        /// The list of child pages keeps its depth, at most six levels, and its length; a list of
+        /// the pages below another page is named in the report.
+        /// </summary>
+        [Theory]
+        [InlineData("children", "", "1", null, "")]
+        [InlineData("children", "depth=3", "3", null, "")]
+        [InlineData("children", "depth=40;first=5", "6", "5", "")]
+        [InlineData("children", "all=true", "6", null, "")]
+        [InlineData("children", "depth=0", "1", null, "")]
+        [InlineData("children", "depth=2;page=<ac:link><ri:page ri:content-title=\"Guide\"/></ac:link>", "2", null, "Tree:Guide")]
+        [InlineData("pagetree", "root=@self", "1", null, "")]
+        [InlineData("pagetree", "root=@self;startDepth=2", "2", null, "")]
+        [InlineData("pagetree", "startDepth=4", "4", null, "Tree:@home")]
+        public void ChildPages(string macro, string parameters, string depth, string max, string change)
+        {
+            _resolver.Changes.Clear();
+
+            var markup = string.Concat(parameters.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=', 2)).Select(x => $"""<ac:parameter ac:name="{x[0]}">{x[1]}</ac:parameter>"""));
+            var block = Assert.Single(Convert($"""<ac:structured-macro ac:name="{macro}">{markup}</ac:structured-macro>"""));
+
+            Assert.Equal("ks-children", block["attrs"]["name"].ToString());
+            Assert.Equal(depth, block["attrs"]["data"]["depth"].ToString());
+            Assert.Equal(max, block["attrs"]["data"]["max"]?.ToString());
+            Assert.Equal(change, string.Join(",", _resolver.Changes));
         }
 
         [Fact]
