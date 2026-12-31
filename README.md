@@ -2,7 +2,7 @@
 
 # KleeneStar.Import.Atlas - Import from Jira and Confluence
 
-**KleeneStar.Import.Atlas** is a plugin that imports projects from Atlassian Jira and spaces from Atlassian Confluence into **KleeneStar**, preserving structure, relations, attachments and metadata. It reads **Server and Data Center from version 8**, from the running installation or from a backup; cloud installations are not supported. The source is only read, never changed.
+**KleeneStar.Import.Atlas** is an optional plugin that imports projects from Atlassian Jira and spaces from Atlassian Confluence into **KleeneStar**, preserving structure, relations, attachments and metadata. It is not part of the KleeneStar host: an installation that wants it installs the package. It reads **Server and Data Center from version 8**, from the running installation or from a backup; cloud installations are not supported. The source is only read, never changed.
 
 ## What It Offers
 
@@ -15,18 +15,21 @@
 
 ## Installing
 
-The KleeneStar host ships the plugin; there is nothing to install. For a host built without it, a Release build writes the package described by `KleeneStar.Import.Atlas.spec`:
+A Release build writes the package described by `KleeneStar.Import.Atlas.spec`. The repository is cloned beside the other KleeneStar repositories:
 
 ```
-dotnet build KleeneStar/src/KleeneStar
-dotnet build KleeneStar.Import.Atlas/src/KleeneStar.Import.Atlas -c Release
+git clone -b develop https://github.com/ReneSchwarzer/KleeneStar.Atlas.git
+dotnet build KleeneStar/src/KleeneStar -c Release
+dotnet build KleeneStar.Atlas/src/KleeneStar.Import.Atlas -c Release
 ```
 
-Copy `KleeneStar.Import.Atlas/pkg/Release/KleeneStar.Import.Atlas.<version>.wxp` into the `packages` folder of the server. The host and the package have to come from the same state of the sources. The first build provides the packager, which is part of every WebExpress host; packing runs on Windows.
+Copy `KleeneStar.Atlas/pkg/Release/KleeneStar.Import.Atlas.<version>.wxp` into the `packages` folder of the server. The host and the package have to come from the same state of the sources. The first build provides the packager, which is part of every WebExpress host; packing runs on Windows.
+
+Earlier versions of the KleeneStar host brought the plugin along. After an update of such an installation the package has to be installed; the plugin keeps its id, so its settings, the access tokens in the environment and everything imported stay valid.
 
 ## Connecting
 
-The settings are in `kleenestar.import.atlas.settings.json` in the settings folder. Name the installations there and pass the personal access token by environment variable, then restart:
+The package places `kleenestar.import.atlas.settings.json` in the settings folder of the server, unless one is there already. Name the installations there and pass the personal access token by environment variable, then restart:
 
 ```json
 "Connections": {
@@ -62,8 +65,8 @@ To read a backup, name the folder its ZIP files are put into instead of the addr
 | `src/KleeneStar.Import.Atlas.Test`          | Tests against a simulated Jira and Confluence
 
 ```
-dotnet build KleeneStar.Import.Atlas/src/KleeneStar.Import.Atlas.Test
-KleeneStar.Import.Atlas/src/KleeneStar.Import.Atlas.Test/bin/Debug/net11.0/KleeneStar.Import.Atlas.Test.exe
+dotnet build KleeneStar.Atlas/src/KleeneStar.Import.Atlas.slnx
+KleeneStar.Atlas/src/KleeneStar.Import.Atlas.Test/bin/Debug/net11.0/KleeneStar.Import.Atlas.Test.exe
 ```
 
 ## Legal & Licensing

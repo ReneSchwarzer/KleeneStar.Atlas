@@ -46,20 +46,6 @@ namespace KleeneStar.Import.Atlas.Test.WebAtlas
             Assert.Empty(keys.Where(x => !texts.ContainsKey(x)));
         }
 
-        /// <summary>
-        /// The host ships the plugin too, with a settings file of its own beside the others.
-        /// </summary>
-        [Fact]
-        public void HostAndPackageShipTheSameSettings()
-        {
-            const string Name = "kleenestar.import.atlas.settings.json";
-
-            var host = Path.Combine(Source(), "..", "..", "..", "KleeneStar", "src", "KleeneStar", "settings", Name);
-
-            Assert.SkipUnless(File.Exists(host), "The repository of the host is not beside this one.");
-            Assert.Equal(File.ReadAllText(Path.Combine(Source(), "settings", Name)).ReplaceLineEndings(), File.ReadAllText(host).ReplaceLineEndings());
-        }
-
         [Fact]
         public void IdsAreStableAndDistinct()
         {

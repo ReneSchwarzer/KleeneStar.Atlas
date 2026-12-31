@@ -4,7 +4,7 @@
 		<TargetFramework>net11.0</TargetFramework>
 		<Version>0.0.6-alpha</Version>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
-		<RepositoryUrl>https://github.com/kleenestar-project/KleeneStar.Import.Atlas</RepositoryUrl>
+		<RepositoryUrl>https://github.com/ReneSchwarzer/KleeneStar.Atlas</RepositoryUrl>
 		<EnableDynamicLoading>true</EnableDynamicLoading>
 		<PackageRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</PackageRoot>
 		<HostOutput>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\..\KleeneStar\src\KleeneStar\bin'))</HostOutput>

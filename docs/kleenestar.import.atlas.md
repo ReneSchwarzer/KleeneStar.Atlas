@@ -4,6 +4,8 @@
 
 The plugin `KleeneStar.Import.Atlas` reads Atlassian Jira and Confluence, Server or Data Center from version 8, and writes projects and spaces into workspaces. It asks the running installation through its REST interface, or reads a backup: the XML backup of Jira, the XML export of a space of Confluence. An older version and a cloud installation are refused. The page is *Settings → Jira and Confluence*, for administrators of the installation only.
 
+The plugin is optional. The KleeneStar host does not reference it, and neither the solution, the container image nor the install scripts of KleeneStar know it; it is installed as a [package](#package).
+
 ## Settings
 
 Everything stands under `Plugins:kleenestar.import.atlas`:
@@ -98,6 +100,6 @@ Imports run one after the other in the background. State and report live in memo
 
 `KleeneStar.Import.Atlas.spec` describes the WebExpress package; a Release build on Windows writes it to `pkg/Release/` with the packager of a built KleeneStar host (`-p:PackageHost=<KleeneStar.exe>` names another one). The package holds the assembly of the plugin alone: core, model and framework are the host's, and a second copy beside them would bring types the host does not know. The project references therefore exclude their runtime assets.
 
-The KleeneStar host references the plugin and ships it, so nothing has to be installed there. The package is for a host built without it. When both are present, the plugin of the host runs and the package is refused with a message in the log. To use the package, uninstall the built-in plugin in the package administration first, or build the host without the reference.
+Earlier versions of the KleeneStar host referenced the plugin and shipped it. An installation updated from one of them needs the package from then on. The plugin keeps its id, so the settings, the access tokens in the environment and the ids of everything imported stay the same. On a host that still ships the plugin, that one runs and the package is refused with a message in the log.
 
-The server unpacks a package put into its `packages` folder and places the settings file in its settings folder, without overwriting one that is there. The settings file exists twice, here and in the settings of the host; a test keeps the two equal. The plugin uses internals of `KleeneStar.Model`, so host and package come from the same state of the sources.
+The server unpacks a package put into its `packages` folder and places the settings file in its settings folder, without overwriting one that is there. The plugin uses internals of `KleeneStar.Model`, so host and package come from the same state of the sources.
