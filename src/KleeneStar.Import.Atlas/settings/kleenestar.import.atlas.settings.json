@@ -1,6 +1,6 @@
 {
   // import from Atlassian Jira and Confluence, Server or Data Center from version 8
-  // (KleeneStar.Import.Atlas/docs/kleenestar.import.atlas.md)
+  // (KleeneStar.Atlas/docs/kleenestar.import.atlas.md)
   "Plugins": {
     "kleenestar.import.atlas": {
       // the installations by name; the name is part of the identity of everything imported, so
